@@ -32,6 +32,8 @@ const Home: NextPage = () => {
   const [sideBySide, setSideBySide] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
+  const [operation, setOperation] = useState<string>("restore");
+  const [customPrompt, setCustomPrompt] = useState<string>("");
 
   const fetcher = (url: string) => fetch(url).then((res) => res.json());
   const { data, mutate } = useSWR("/api/remaining", fetcher);
@@ -68,7 +70,7 @@ const Home: NextPage = () => {
         if (file.length !== 0) {
           setPhotoName(file[0].originalFile.originalFileName);
           setOriginalPhoto(file[0].fileUrl.replace("raw", "thumbnail"));
-          generatePhoto(file[0].fileUrl.replace("raw", "thumbnail"));
+          // Don't auto-generate anymore - let user choose operation first
         }
       }}
       width="670px"
@@ -79,13 +81,18 @@ const Home: NextPage = () => {
   async function generatePhoto(fileUrl: string) {
     await new Promise((resolve) => setTimeout(resolve, 500));
     setLoading(true);
+    setError(null);
 
     const res = await fetch("/api/generate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ imageUrl: fileUrl }),
+      body: JSON.stringify({
+        imageUrl: fileUrl,
+        operation,
+        customPrompt: operation === "custom" ? customPrompt : undefined
+      }),
     });
 
     let newPhoto = await res.json();
@@ -101,7 +108,7 @@ const Home: NextPage = () => {
   return (
     <div className="flex max-w-6xl mx-auto flex-col items-center justify-center py-2 min-h-screen">
       <Head>
-        <title>Restore Photos</title>
+        <title>AI Photo Enhancement Suite - Powered by Gemini</title>
         <link rel="icon" href="/favicon.ico" />
       </Head>
 
@@ -113,12 +120,14 @@ const Home: NextPage = () => {
           rel="noreferrer"
           className="border rounded-2xl py-1 px-4 text-slate-500 text-sm mb-5 hover:text-slate-600 transition duration-300 ease-in-out"
         >
-          <span className="font-semibold">647,143 images</span> restored and
-          counting
+          <span className="font-semibold">Powered by Gemini AI</span> - Next-gen photo enhancement
         </a>
         <h1 className="mx-auto max-w-4xl font-display text-4xl font-bold tracking-normal text-slate-900 sm:text-6xl mb-5">
-          Restore any face photo
+          AI Photo Enhancement Suite
         </h1>
+        <p className="text-slate-600 text-lg mb-5 max-w-2xl">
+          Restore, colorize, enhance, and transform your photos with cutting-edge AI
+        </p>
         {status === "authenticated" && data && (
           <p className="text-slate-500">
             You have{" "}
@@ -183,13 +192,69 @@ const Home: NextPage = () => {
             )
           )}
           {originalPhoto && !restoredImage && (
-            <Image
-              alt="original photo"
-              src={originalPhoto}
-              className="rounded-2xl"
-              width={475}
-              height={475}
-            />
+            <div className="flex flex-col items-center space-y-6 max-w-[670px]">
+              <Image
+                alt="original photo"
+                src={originalPhoto}
+                className="rounded-2xl"
+                width={475}
+                height={475}
+              />
+
+              {!loading && (
+                <div className="w-full space-y-4">
+                  <div>
+                    <label className="block text-left text-sm font-medium text-gray-700 mb-2">
+                      Choose Enhancement Type:
+                    </label>
+                    <select
+                      value={operation}
+                      onChange={(e) => setOperation(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black focus:border-transparent text-base"
+                    >
+                      <option value="restore">Restore Old/Damaged Photo</option>
+                      <option value="colorize">Colorize Black & White</option>
+                      <option value="enhance">Enhance Quality & Clarity</option>
+                      <option value="remove-defects">Remove Scratches & Defects</option>
+                      <option value="remove-background">Remove Background</option>
+                      <option value="custom">Custom Edit (Advanced)</option>
+                    </select>
+                  </div>
+
+                  {operation === "custom" && (
+                    <div>
+                      <label className="block text-left text-sm font-medium text-gray-700 mb-2">
+                        Describe what you want to do:
+                      </label>
+                      <textarea
+                        value={customPrompt}
+                        onChange={(e) => setCustomPrompt(e.target.value)}
+                        placeholder="E.g., 'Make the background more vibrant' or 'Add a warm sunset lighting effect'"
+                        className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-black focus:border-transparent text-base resize-none"
+                        rows={3}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => generatePhoto(originalPhoto)}
+                    disabled={operation === "custom" && !customPrompt.trim()}
+                    className="w-full bg-black rounded-xl text-white font-medium px-6 py-3 hover:bg-black/80 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Process Photo with AI
+                  </button>
+
+                  <div className="text-sm text-gray-500 text-left">
+                    {operation === "restore" && "✨ Repairs damage, removes scratches, and restores faded photos"}
+                    {operation === "colorize" && "🎨 Adds natural, historically accurate colors to B&W photos"}
+                    {operation === "enhance" && "⚡ Increases sharpness, clarity, and overall quality"}
+                    {operation === "remove-defects" && "🔧 Removes spots, stains, tears, and imperfections"}
+                    {operation === "remove-background" && "🖼️ Removes or replaces the photo background"}
+                    {operation === "custom" && "🎯 Advanced: Tell the AI exactly what you want"}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           {restoredImage && originalPhoto && !sideBySide && (
             <div className="flex sm:space-x-4 sm:flex-row flex-col">
@@ -204,10 +269,17 @@ const Home: NextPage = () => {
                 />
               </div>
               <div className="sm:mt-0 mt-8">
-                <h2 className="mb-1 font-medium text-lg">Restored Photo</h2>
+                <h2 className="mb-1 font-medium text-lg">
+                  {operation === "restore" && "Restored Photo"}
+                  {operation === "colorize" && "Colorized Photo"}
+                  {operation === "enhance" && "Enhanced Photo"}
+                  {operation === "remove-defects" && "Cleaned Photo"}
+                  {operation === "remove-background" && "Edited Photo"}
+                  {operation === "custom" && "Edited Photo"}
+                </h2>
                 <a href={restoredImage} target="_blank" rel="noreferrer">
                   <Image
-                    alt="restored photo"
+                    alt="processed photo"
                     src={restoredImage}
                     className="rounded-2xl relative sm:mt-0 mt-2 cursor-zoom-in"
                     width={475}
@@ -249,6 +321,8 @@ const Home: NextPage = () => {
                   setRestoredImage(null);
                   setRestoredLoaded(false);
                   setError(null);
+                  setOperation("restore");
+                  setCustomPrompt("");
                 }}
                 className="bg-black rounded-full text-white font-medium px-4 py-2 mt-8 hover:bg-black/80 transition"
               >
@@ -262,7 +336,7 @@ const Home: NextPage = () => {
                 }}
                 className="bg-white rounded-full text-black border font-medium px-4 py-2 mt-8 hover:bg-gray-100 transition"
               >
-                Download Restored Photo
+                Download Enhanced Photo
               </button>
             )}
           </div>
